@@ -119,7 +119,7 @@ See **[Run as a desktop app](#-run-as-a-desktop-app)**. All three keep full Web 
 |------|-------|
 | **ENGLAB ESP32 DevKit** (or any ESP32 DevKitC) | The master transmitter. Connects to the PC over USB. |
 | **USB data cable** | Must be a **data** cable, not charge-only. |
-| **Racing wheel / gamepad** | Anything the browser Gamepad API sees (Logitech G-series, Xbox pad, etc.). |
+| **Racing wheel / gamepad** | Anything the browser Gamepad API sees (Logitech G-series, Xbox / PS4 / PS5 pad, etc.). A **PS3 DualShock 3** needs a driver first — see **[drivers/README.md](drivers/README.md)**. |
 | **5.8 GHz FPV receiver + USB frame grabber** | A UVC video capture dongle the browser sees as a webcam (640×480 @ 60 fps). |
 | **Chromebook or Windows PC** | Running Chrome or Edge. |
 
@@ -142,6 +142,24 @@ See **[Run as a desktop app](#-run-as-a-desktop-app)**. All three keep full Web 
 - **Google Chrome or Microsoft Edge** (v89+). The Web Serial API is **not** available in Firefox or Safari. On a Chromebook this works out of the box.
 - **Arduino IDE 2.x** (or Arduino CLI) to flash the ESP32s.
 - **USB-to-UART driver** for your ESP32 board if it isn't detected: [CP210x](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers) or [CH340](https://www.wch-ic.com/downloads/CH341SER_ZIP.html).
+
+---
+
+## 🎮 Using a gamepad (Xbox / PS4 / PS5 / PS3)
+
+The app reads **any gamepad** the browser exposes and maps it in **Controller →
+Test & Map Controls**. **Xbox, PS4 (DualShock 4) and PS5 (DualSense)** pads work
+**natively** on Windows and macOS — just plug in.
+
+A **PS3 DualShock 3** is the exception: it needs a shim driver first. On
+**Windows** install the bundled **DsHidMini** driver; on **macOS** there is no
+DS3 installer (use a natively-supported pad instead). Full steps, the Windows
+installer, and the mapping guide are in **[drivers/README.md](drivers/README.md)**.
+
+**Full stick drive** (one stick: up = forward, down = reverse, centre = stop):
+in the mapper set **Reverse control → "Stick (bipolar)"** and tick **Invert
+throttle**, then **Save Mapping**. Throttle only reaches the car once a **car is
+selected** and you press **ARM** (disarmed holds the motor at 0 by design).
 
 ---
 
@@ -398,6 +416,8 @@ Prevent it:
 - On an **AM32 ESC**, you can also check **Low-Voltage Cutoff** and **Stall Protection** in the [am32.ca](https://am32.ca) configurator — but fix the sag first rather than just disabling protection.
 
 > Don't confuse this with a **brownout reset** of the ESP32 itself: that would *reboot the receiver* — the failsafe counter returns to `0` and the brownout flag (telemetry bit 0) is set. If steering keeps working and the car stays armed, it's the **ESC** reacting to the sag, not the ESP32.
+
+**ESP32 keeps resetting / reconnecting?** That *is* a brownout — the motor inrush + servo draw sag the shared 5 V below the board's regulator dropout, so the chip reboots and drops the ESP-NOW link (then reconnects, so the car stutters). Fix: give the ESP32 its **own isolated 5 V supply** (its own battery/UBEC or a 5 V USB power bank), add a **470–1000 µF** cap across its 5 V–GND, and tie **all grounds common** — motor and servo stay on the main battery. See **[docs/wiring-standalone-power.svg](docs/wiring-standalone-power.svg)**.
 
 ---
 

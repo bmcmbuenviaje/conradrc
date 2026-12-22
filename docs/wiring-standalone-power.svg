@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 660" font-family="Segoe UI, Rajdhani, system-ui, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0f1a"/>
+      <stop offset="1" stop-color="#05060a"/>
+    </linearGradient>
+    <linearGradient id="board" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#123024"/>
+      <stop offset="1" stop-color="#0a1f18"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L7,3 L0,6 Z" fill="#e8f0ff"/>
+    </marker>
+    <style>
+      .lbl   { fill:#e8f0ff; font-size:14px; }
+      .lbl-s { fill:#8795b8; font-size:11px; letter-spacing:.4px; }
+      .neon  { font-size:12px; letter-spacing:2px; text-transform:uppercase; font-weight:700; }
+      .title { fill:#e8f0ff; font-size:21px; font-weight:800; letter-spacing:2px; }
+      .sub   { fill:#8795b8; font-size:12.5px; letter-spacing:.3px; }
+      .note  { fill:#ffd166; font-size:12px; }
+      .wire  { fill:none; stroke-width:4; }
+      .wsig  { fill:none; stroke-width:3; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="980" height="660" rx="18" fill="url(#bg)" stroke="rgba(0,229,255,0.25)"/>
+
+  <text x="34" y="44" class="title">ISOLATED ESP32 POWER — <tspan fill="#00e5ff">STOPS THE BROWNOUT RESETS</tspan></text>
+  <text x="34" y="68" class="sub">ESP32 on its OWN battery/UBEC · servo + motor on the main battery · ONE shared ground · never join the two + rails</text>
+
+  <!-- ================= ESP32 board ================= -->
+  <g>
+    <rect x="400" y="235" width="240" height="215" rx="12" fill="url(#board)" stroke="#1e7a5a" stroke-width="2"/>
+    <rect x="440" y="224" width="160" height="14" rx="3" fill="#2a2f3a"/>
+    <text x="520" y="270" text-anchor="middle" class="lbl" font-weight="800" font-size="20">ESP32</text>
+    <text x="520" y="290" text-anchor="middle" class="lbl-s">RECEIVER (car side)</text>
+
+    <!-- left: power-in pins -->
+    <rect x="386" y="315" width="14" height="14" fill="#00e5ff"/>
+    <text x="408" y="326" class="lbl">5V / VIN</text>
+    <rect x="386" y="408" width="14" height="14" fill="#e8f0ff"/>
+    <text x="408" y="419" class="lbl">GND</text>
+
+    <!-- right: signal pins -->
+    <rect x="640" y="300" width="14" height="14" fill="#b6ff00"/>
+    <text x="632" y="311" text-anchor="end" class="lbl">GPIO18 · D18</text>
+    <rect x="640" y="340" width="14" height="14" fill="#b6ff00"/>
+    <text x="632" y="351" text-anchor="end" class="lbl">GPIO19 · D19</text>
+    <rect x="640" y="380" width="14" height="14" fill="#ffd166"/>
+    <text x="632" y="391" text-anchor="end" class="lbl">GPIO13 · D13</text>
+    <rect x="640" y="420" width="14" height="14" fill="#e8f0ff"/>
+    <text x="632" y="431" text-anchor="end" class="lbl">GND</text>
+  </g>
+
+  <!-- ================= LOGIC SUPPLY (standalone) ================= -->
+  <rect x="30" y="118" width="360" height="118" rx="12" fill="none" stroke="rgba(0,229,255,0.35)" stroke-dasharray="4 4"/>
+  <text x="44" y="138" class="neon" fill="#00e5ff">Logic supply — isolated</text>
+
+  <g>
+    <rect x="55" y="150" width="150" height="74" rx="10" fill="#0e2430" stroke="#00e5ff" stroke-width="2"/>
+    <text x="130" y="182" text-anchor="middle" class="neon" fill="#00e5ff">ESP32 Battery</text>
+    <text x="130" y="202" text-anchor="middle" class="lbl-s">1S–2S LiPo / power bank</text>
+  </g>
+  <g>
+    <rect x="235" y="160" width="120" height="56" rx="8" fill="#0e2430" stroke="#00e5ff" stroke-width="2"/>
+    <text x="295" y="185" text-anchor="middle" class="neon" fill="#00e5ff">5 V UBEC</text>
+    <text x="295" y="203" text-anchor="middle" class="lbl-s">→ 5 V out</text>
+  </g>
+  <!-- battery + -> UBEC -->
+  <path class="wire" stroke="#00e5ff" d="M205,180 H235" marker-end="url(#arrow)"/>
+  <!-- UBEC -> ESP32 5V/VIN -->
+  <path class="wire" stroke="#00e5ff" d="M355,188 H378 V322 H386" marker-end="url(#arrow)"/>
+
+  <!-- decoupling cap tapped across the ESP32 5V rail -->
+  <circle cx="378" cy="250" r="3" fill="#ffd166"/>
+  <g stroke="#ffd166" stroke-width="2.5" fill="none">
+    <path d="M378,250 H350 V300"/>
+    <path d="M336,300 H364"/>
+    <path d="M341,309 H359"/>
+    <path d="M350,309 V319"/>
+    <path d="M339,319 H361"/>
+    <path d="M343,324 H357"/>
+    <path d="M347,329 H353"/>
+  </g>
+  <text x="332" y="300" text-anchor="end" class="note" font-size="11">470–1000 µF</text>
+  <text x="332" y="315" text-anchor="end" class="lbl-s">across 5V–GND</text>
+
+  <!-- ================= DRIVE SUPPLY ================= -->
+  <g>
+    <rect x="55" y="490" width="150" height="74" rx="10" fill="#241226" stroke="#ff2e97" stroke-width="2"/>
+    <text x="130" y="522" text-anchor="middle" class="neon" fill="#ff2e97">Main Battery</text>
+    <text x="130" y="542" text-anchor="middle" class="lbl-s">2–3S LiPo (drive)</text>
+  </g>
+  <!-- main battery + -> ESC -->
+  <path class="wire" stroke="#ff2e97" d="M205,520 H700 V430 H720" marker-end="url(#arrow)"/>
+  <text x="300" y="512" class="neon" fill="#ff2e97" font-size="11">Battery + → ESC</text>
+
+  <!-- ================= Right-side loads ================= -->
+  <!-- Steering servo -->
+  <g>
+    <rect x="720" y="130" width="180" height="92" rx="10" fill="#12203a" stroke="#00e5ff" stroke-width="2"/>
+    <text x="810" y="162" text-anchor="middle" class="neon" fill="#00e5ff">Steering Servo</text>
+    <text x="810" y="182" text-anchor="middle" class="lbl-s">signal · power · GND</text>
+    <text x="810" y="202" text-anchor="middle" class="lbl-s">powered by the ESC's BEC</text>
+  </g>
+  <path class="wsig" stroke="#b6ff00" d="M654,307 H688 V176 H720" marker-end="url(#arrow)"/>
+  <text x="662" y="300" class="neon" fill="#b6ff00" font-size="10">D18</text>
+
+  <!-- Buzzer -->
+  <g>
+    <rect x="720" y="250" width="140" height="74" rx="10" fill="#2a2412" stroke="#ffd166" stroke-width="2"/>
+    <text x="790" y="280" text-anchor="middle" class="neon" fill="#ffd166">Piezo Buzzer</text>
+    <text x="790" y="300" text-anchor="middle" class="lbl-s">D13 · other leg GND</text>
+  </g>
+  <path class="wsig" stroke="#ffd166" d="M654,387 H694 V287 H720" marker-end="url(#arrow)"/>
+
+  <!-- ESC + motor -->
+  <g>
+    <rect x="720" y="360" width="180" height="95" rx="10" fill="#1a2412" stroke="#b6ff00" stroke-width="2"/>
+    <text x="810" y="392" text-anchor="middle" class="neon" fill="#b6ff00">ESC + BEC</text>
+    <text x="810" y="412" text-anchor="middle" class="lbl">→ Drive Motor</text>
+    <text x="810" y="434" text-anchor="middle" class="lbl-s">powers the servo — not the ESP32</text>
+  </g>
+  <path class="wsig" stroke="#b6ff00" d="M654,347 H700 V400 H720" marker-end="url(#arrow)"/>
+  <text x="662" y="340" class="neon" fill="#b6ff00" font-size="10">D19</text>
+
+  <!-- ESC BEC 5V -> servo power -->
+  <path class="wire" stroke="#ff2e97" d="M876,360 V222" marker-end="url(#arrow)"/>
+  <text x="886" y="300" class="neon" fill="#ff2e97" font-size="10" transform="rotate(90 886 300)">BEC 5V</text>
+
+  <!-- ================= COMMON GROUND ================= -->
+  <line x1="42" y1="605" x2="892" y2="605" stroke="#e8f0ff" stroke-width="4"/>
+  <text x="467" y="628" text-anchor="middle" class="lbl-s">COMMON GROUND — both battery (–), ESP32 GND, servo GND and ESC GND ALL tie here (and ONLY here)</text>
+
+  <!-- ground drops -->
+  <path class="wire" stroke="#e8f0ff" d="M60,205 H42 V605"/>
+  <path class="wire" stroke="#e8f0ff" d="M130,564 V605"/>
+  <path class="wire" stroke="#e8f0ff" d="M393,422 V500 H360 V605"/>
+  <path class="wire" stroke="#e8f0ff" d="M720,300 H705 V605"/>
+  <path class="wire" stroke="#e8f0ff" d="M810,455 V605"/>
+  <path class="wire" stroke="#e8f0ff" d="M892,222 V605"/>
+  <circle cx="42" cy="605" r="5" fill="#e8f0ff"/>
+  <circle cx="130" cy="605" r="5" fill="#e8f0ff"/>
+  <circle cx="360" cy="605" r="5" fill="#e8f0ff"/>
+  <circle cx="705" cy="605" r="5" fill="#e8f0ff"/>
+  <circle cx="810" cy="605" r="5" fill="#e8f0ff"/>
+  <circle cx="892" cy="605" r="5" fill="#e8f0ff"/>
+
+  <!-- ================= Callouts ================= -->
+  <text x="34" y="650" class="note">⚠ Two SEPARATE + rails (don't connect the cyan +5V to the magenta BEC +). Tie only the grounds. Don't run USB + the ESP32 battery at the same time.</text>
+</svg>

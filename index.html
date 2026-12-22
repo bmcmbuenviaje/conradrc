@@ -1844,6 +1844,10 @@
             <option value="zero">0.0 (trigger / joystick)</option>
           </select>
         </div>
+        <div class="field">
+          <label for="mapInvertThrottle" title="Flip throttle direction — needed when a stick reads 'up' as negative">Invert throttle</label>
+          <label class="chk"><input type="checkbox" id="mapInvertThrottle"> up = forward</label>
+        </div>
       </div>
       <div class="field-row">
         <div class="field"><label for="mapShiftUp">Shift-up button</label><select id="mapShiftUp"></select></div>
@@ -1858,6 +1862,7 @@
             <option value="hold">Hold button (momentary)</option>
             <option value="pedal">Clutch pedal (hold to reverse)</option>
             <option value="clutchThrottle">Clutch pedal = reverse throttle (proportional)</option>
+            <option value="stick">Stick (bipolar): up = forward, down = reverse</option>
           </select>
         </div>
         <div class="field"><label for="mapClutch">Clutch (reverse) pedal axis</label><select id="mapClutch"></select></div>
@@ -2013,6 +2018,7 @@
     epa: 100,                 // steering endpoint / travel, % (50..100)
     expo: 0,                  // steering expo, % (-100..100; + softens center)
     invertSteer: false,       // flip steering direction
+    invertThrottle: false,    // flip throttle axis (e.g. a stick where up reads negative)
     wheelRange: 900,          // physical wheel rotation the driver is configured for, in degrees
     lockRange: 900,           // physical wheel rotation to reach full servo lock (<= wheelRange for faster steering)
     hapticGain: 100,          // force-feedback / rumble strength (0..150 %)
@@ -2020,7 +2026,7 @@
     lowBattV: 7.0,            // low-battery warning threshold (volts)
     sound: false,             // engine-sound synth on/off
     btnShiftUp: null, btnShiftDown: null, btnReverse: null, // gamepad button indices (null = unbound)
-    reverseMode: 'toggle',    // 'toggle' | 'hold' | 'pedal' | 'clutchThrottle'
+    reverseMode: 'toggle',    // 'toggle' | 'hold' | 'pedal' | 'clutchThrottle' | 'stick'
     clutchAxis: null,         // gamepad axis index used as the reverse pedal (null = unbound)
     clutchRest: 'neg',        // clutch pedal rest convention: 'neg' (-1 released) or 'zero' (0 released)
     touchThrottleCenter: true,// touch throttle centered: up = forward, down = reverse (no REV button)
@@ -3030,7 +3036,18 @@
     const steerAxis = pad.axes[c.steer] ?? 0;
     let throttleAxis = pad.axes[c.throttle];
     if (throttleAxis === undefined && pad.buttons[7]) throttleAxis = pad.buttons[7].value * 2 - 1;
-    return { steerAxis, throttleAxis: throttleAxis ?? (c.rest === 'neg' ? -1 : 0) };
+    throttleAxis = throttleAxis ?? (c.rest === 'neg' ? -1 : 0);
+    if (c.invertThrottle) throttleAxis = -throttleAxis;
+    // Bipolar "stick" throttle: one axis carries direction — up = forward, down = reverse.
+    // The stick owns reverse (no button needed); we set state.reverse from its sign and
+    // feed the magnitude as the pedal press, exactly like the centered touch throttle.
+    if (c.reverseMode === 'stick') {
+      const db = 0.06;                              // small neutral band around center
+      state.reverse = throttleAxis < -db;
+      const press = Math.abs(throttleAxis) < db ? 0 : Math.abs(throttleAxis);
+      return { steerAxis, throttleAxis: press, rest: 'zero' };
+    }
+    return { steerAxis, throttleAxis };
   }
 
   /* =================================================================
@@ -4609,6 +4626,7 @@
     const c = state.controls;
     $('mapDeadzone').value = c.deadzone;
     $('mapRest').value = c.rest;
+    $('mapInvertThrottle').checked = !!c.invertThrottle;
     $('mapReverseMode').value = c.reverseMode || 'toggle';
     $('mapClutchRest').value = c.clutchRest || 'neg';
     $('mapTouchCenter').checked = !!c.touchThrottleCenter;
@@ -4705,10 +4723,20 @@
     // Live preview of the resulting servo/motor with the currently selected mapping,
     // including the active power cap / gearbox / reverse state.
     const steerAxis = pad.axes[steerSel] ?? 0;
-    const thrAxis = pad.axes[thrSel] ?? (($('mapRest').value === 'neg') ? -1 : 0);
+    let thrAxis = pad.axes[thrSel] ?? (($('mapRest').value === 'neg') ? -1 : 0);
+    if ($('mapInvertThrottle').checked) thrAxis = -thrAxis;
     const dz = parseInt($('mapDeadzone').value, 10) || 0;
     const servo = axisToServo(steerAxis);
-    const motor = applyThrottleFloor(scaleMotor(pedalToPwm(thrAxis, $('mapRest').value, dz, state.controls.throttleExpo)));
+    let motor;
+    if ($('mapReverseMode').value === 'stick') {
+      // Preview the bipolar stick: up = forward, down = reverse (sign owned by the axis).
+      const db = 0.06;
+      const press = Math.abs(thrAxis) < db ? 0 : Math.abs(thrAxis);
+      const mag = applyThrottleFloor(pedalToPwm(press, 'zero', dz, state.controls.throttleExpo));
+      motor = thrAxis < -db ? -mag : mag;
+    } else {
+      motor = applyThrottleFloor(scaleMotor(pedalToPwm(thrAxis, $('mapRest').value, dz, state.controls.throttleExpo)));
+    }
     $('mapPreview').textContent = `SERVO ${servo}° · MOTOR ${motor}`;
   }
 
@@ -4721,6 +4749,7 @@
       brake: parseInt($('mapBrake').value, 10) || 0,
       deadzone: Math.max(0, Math.min(60, parseInt($('mapDeadzone').value, 10) || 0)),
       rest: $('mapRest').value,
+      invertThrottle: $('mapInvertThrottle').checked,
       btnShiftUp: btn('mapShiftUp'),
       btnShiftDown: btn('mapShiftDown'),
       btnReverse: btn('mapReverse'),
@@ -6044,7 +6073,7 @@
     on('ctrlSave', 'click', saveControlMapping);
     on('ctrlClose', 'click', closeCtrlModal);
     on('ctrlOverlay', 'click', (e) => { if (e.target === $('ctrlOverlay')) closeCtrlModal(); });
-    ['mapSteer','mapThrottle','mapBrake','mapDeadzone','mapRest'].forEach((id) =>
+    ['mapSteer','mapThrottle','mapBrake','mapDeadzone','mapRest','mapInvertThrottle','mapReverseMode'].forEach((id) =>
       on(id, 'change', updateTester));
     on('mapBrakeForce', 'input', (e) => { $('mapBrakeForceVal').textContent = e.target.value + '%'; });
   }
