@@ -1259,6 +1259,9 @@
           <div class="slider-head mt-10"><span>Throttle Expo</span><b id="thrExpoVal">0%</b></div>
           <input type="range" id="thrExpoSlider" min="-100" max="100" step="10" value="0" aria-label="Throttle expo" />
           <div class="hint">Response curve. + softens low end (fine control near zero, punchier top end). − sharpens (aggressive off-idle).</div>
+          <div class="slider-head mt-10"><span>Throttle Ramp</span><b id="thrRampVal">OFF</b></div>
+          <input type="range" id="thrRampSlider" min="0" max="1.5" step="0.1" value="0" aria-label="Throttle ramp" />
+          <div class="hint">Limits how fast the motor spools up (time to reach full). Smooths the current inrush that can brown out a shared battery / cause the car to reset &amp; reconnect. Release, braking and E-STOP stay instant. Try 0.3–0.5 s.</div>
         </div>
         <div data-move="dt-sound" data-of="drivetrain"><button id="btnSound" class="mt-12" data-icon="mute">Engine Sound: OFF</button></div>
         <div data-move="dt-cal" data-of="drivetrain"><button id="btnCalibrate" class="mt-10" data-icon="wrench">Calibrate ESC</button></div>
@@ -2014,6 +2017,7 @@
     engBrake: 100,            // engine-braking strength (0..150 %), manual only
     throttleMin: 0,           // motor floor (0..80 % of full PWM) when throttle > 0 — fixes brushless start-threshold
     throttleExpo: 0,          // throttle curve, % (-100..100; + softens center, - sharpens)
+    throttleRamp: 0,          // throttle slew limit: seconds 0->full (0 = instant/off); softens inrush to stop battery brownout
     trim: 0,                  // steering trim, degrees added to center (-30..30)
     epa: 100,                 // steering endpoint / travel, % (50..100)
     expo: 0,                  // steering expo, % (-100..100; + softens center)
@@ -3113,6 +3117,30 @@
     if (state.estop) { servo = 90; motor = 0; state.vspeed = 0; }
     else if (!state.armed) { motor = 0; }
 
+    // ---- Throttle ramp (slew-rate limit) ----
+    // Soften how fast the motor spools UP so the current inrush can't sag a
+    // shared battery and brown out / reset the ESP32. Only acceleration (rising
+    // magnitude in the same direction) is limited; releasing toward zero,
+    // braking, reversing, disarm and E-STOP stay instant for responsiveness and
+    // safety. seconds = time from 0 to full throttle (0 = off).
+    if (state.rampedMotor === undefined) state.rampedMotor = 0;
+    const rampSec = cc.throttleRamp || 0;
+    if (state.estop || !state.armed || brakeActive || rampSec <= 0) {
+      state.rampedMotor = motor;                       // instant
+    } else {
+      const cur = state.rampedMotor;
+      const accelerating = Math.abs(motor) > Math.abs(cur) &&
+                           (cur === 0 || Math.sign(motor) === Math.sign(cur));
+      if (accelerating) {
+        const step = (255 / rampSec) * (POLL_MS / 1000);
+        state.rampedMotor = motor > cur ? Math.min(motor, cur + step)
+                                        : Math.max(motor, cur - step);
+        motor = Math.round(state.rampedMotor);
+      } else {
+        state.rampedMotor = motor;                     // release / brake / reverse: instant
+      }
+    }
+
     state.lastSteer = servo;
     state.lastMotor = motor;
 
@@ -3402,6 +3430,12 @@
     saveControls();
     updateDrivetrainUI();
   }
+  function setThrottleRamp(sec) {
+    const s = Math.max(0, Math.min(1.5, Math.round((+sec || 0) * 10) / 10));
+    state.controls.throttleRamp = s;
+    saveControls();
+    updateDrivetrainUI();
+  }
   function updateDrivetrainUI() {
     $('powerVal').textContent = state.controls.powerLimit + '%';
     $('powerSlider').value = state.controls.powerLimit;
@@ -3417,6 +3451,9 @@
     const te = state.controls.throttleExpo || 0;
     $('thrExpoVal').textContent = (te > 0 ? '+' : '') + te + '%';
     $('thrExpoSlider').value = te;
+    const tr = state.controls.throttleRamp || 0;
+    if ($('thrRampVal')) $('thrRampVal').textContent = tr > 0 ? tr.toFixed(1) + ' s' : 'OFF';
+    if ($('thrRampSlider')) $('thrRampSlider').value = tr;
     setOn('btnReverse', state.reverse);
     setLabel('btnReverse', 'reverse', state.reverse ? 'REVERSE: ON' : 'REVERSE: OFF');
     // The drawer's copies of these controls (some live outside it in the Console layout).
@@ -6006,6 +6043,7 @@
     on('engBrakeSlider', 'input', (e) => setEngineBrake(parseInt(e.target.value, 10)));
     on('thrMinSlider', 'input', (e) => setThrottleMin(parseInt(e.target.value, 10)));
     on('thrExpoSlider', 'input', (e) => setThrottleExpo(parseInt(e.target.value, 10)));
+    on('thrRampSlider', 'input', (e) => setThrottleRamp(parseFloat(e.target.value)));
     document.querySelectorAll('#transSeg button').forEach((b) =>
       b.addEventListener('click', () => setTransmission(b.dataset.trans)));
     on('btnReverse', 'click', toggleReverse);

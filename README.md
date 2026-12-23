@@ -418,6 +418,8 @@ Prevent it:
 > Don't confuse this with a **brownout reset** of the ESP32 itself: that would *reboot the receiver* — the failsafe counter returns to `0` and the brownout flag (telemetry bit 0) is set. If steering keeps working and the car stays armed, it's the **ESC** reacting to the sag, not the ESP32.
 
 **ESP32 keeps resetting / reconnecting?** That *is* a brownout — the motor inrush + servo draw sag the shared 5 V below the board's regulator dropout, so the chip reboots and drops the ESP-NOW link (then reconnects, so the car stutters). Fix: give the ESP32 its **own isolated 5 V supply** (its own battery/UBEC or a 5 V USB power bank), add a **470–1000 µF** cap across its 5 V–GND, and tie **all grounds common** — motor and servo stay on the main battery. See **[docs/wiring-standalone-power.svg](docs/wiring-standalone-power.svg)**.
+>
+> No second battery yet? Two stopgaps on the shared pack: **(1)** add the **470–1000 µF cap** across the ESP32's 5 V–GND (the real cure, ~₱20), and **(2)** raise **Drive → Throttle Ramp** to ~0.3–0.5 s — it slews the motor up gently so the inrush spike that causes the sag is much smaller (release, braking and E-STOP stay instant).
 
 ---
 
